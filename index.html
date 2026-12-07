@@ -151,7 +151,7 @@ textarea{resize:vertical;min-height:44px}
   <div class="logo">🍨</div>
   <div>
     <h1>ใบเสนอราคา มหาชัยไอศกรีม</h1>
-    <p>กรอกรายการ → ดูตัวอย่าง → ดาวน์โหลด PDF · <span style="opacity:.7">v1.5</span></p>
+    <p>กรอกรายการ → ดูตัวอย่าง → ดาวน์โหลด PDF · <span style="opacity:.7">v1.6</span></p>
   </div>
 </header>
 <div class="tabs">
@@ -199,7 +199,7 @@ textarea{resize:vertical;min-height:44px}
 
     <details class="card">
       <summary>สินค้าประจำ</summary>
-      <div class="hint" style="margin-top:0">กด ⭐ ที่รายการสินค้าเพื่อบันทึกไว้ใช้ครั้งหน้า</div>
+      <div class="hint" style="margin-top:0">รายการหลักฝังอยู่ในโค้ด ทุกเครื่องเห็นเหมือนกัน · กด ⭐ ที่รายการสินค้าเพื่อบันทึกเพิ่มเฉพาะเครื่องนี้</div>
       <div class="list" id="catList"></div>
     </details>
 
@@ -263,10 +263,25 @@ const LS = {
 };
 const DEF_SETTINGS = {title:"คุณ", name:"สมเกียรติ เกตมาตย์", shop:"มหาชัยไอศกรีม", phone:"081-763-3239",
   signer:"นายสมเกียรติ เกตมาตย์", prefix:"144/", next:171, valid:30};
-const DEF_CATALOG = [
+// ===== รายการสินค้าประจำ (แก้ที่นี่ที่เดียว ทุกเครื่องจะเห็นเหมือนกัน) =====
+// รูปแบบ: {name:"ชื่อสินค้า", detail:"รายละเอียด (\n = ขึ้นบรรทัดใหม่)", price:ราคา}
+const CATALOG = [
   {name:"ชุดตักมหาชัยไอศกรีมกะทิสด (เหมาเสิร์ฟ)", detail:"แต่ละถ้วยสามารถใส่ท็อปปิ้งได้ 3 อย่าง", price:40},
   {name:"ชุดมหาชัยไอศกรีม ออกบูธ", detail:"ชุดออกบูธ 1 ชุด ประกอบด้วยสินค้าทั้งหมดดังนี้\n มหาชัยไอศกรีม กะทิสด ( 1 ถัง )\n ท็อปปิ้ง 7 กก.\n  - มันเชื่อม 1 กก.\n  - เผือกเชื่อม 1 กก.\n  - ฟักทองเชื่อม 1 กก.\n  - ถั่วคั่ว 1 กก.\n  - ข้าวเหนียวมูล 1 กก.\n  - วุ้นมะพร้าว 1 กก.\n  - สับปะรดเชื่อม 1 กก.\n ถ้วย+ช้อนพลาสติก 100 ชุด\n โคนกรอบ 40 อัน\n ขนมปัง 1 แพ (12 ชิ้น)\n นมสดคาร์เนชั่น 1 กระป๋อง\n\nมีพนักงานตัก\n\nค่าบริการจัดส่ง", price:5000},
-  {name:"ค่าบริการนอกสถานที่", detail:"", price:300}
+  {name:"ค่าบริการนอกสถานที่", detail:"", price:300},
+  {name:"มหาชัยไอศกรีม กะทิสด (1 ถัง)", detail:"", price:2000},
+  {name:"มันเชื่อม 1 กก.", detail:"", price:70},
+  {name:"เผือกเชื่อม 1 กก.", detail:"", price:70},
+  {name:"ฟักทองเชื่อม 1 กก.", detail:"", price:70},
+  {name:"ถั่วแดงเชื่อม 1 กก.", detail:"", price:70},
+  {name:"สับปะรดเชื่อม 1 กก.", detail:"", price:70},
+  {name:"วุ้นมะพร้าวเชื่อม 1 กก.", detail:"", price:70},
+  {name:"กล้วยเชื่อม 1 กก.", detail:"", price:70},
+  {name:"ข้าวโพดเชื่อม 1 กก.", detail:"", price:70},
+  {name:"ลูกชิดเชื่อม 1 กก.", detail:"", price:100},
+  {name:"ถั่วลิสงคั่ว 1 กก.", detail:"", price:100},
+  {name:"แปะก๊วยเชื่อม 1 กก.", detail:"", price:100},
+  {name:"ข้าวเหนียวมูล 1 กก.", detail:"", price:140}
 ];
 let S = Object.assign({}, DEF_SETTINGS, LS.get("mq_settings", {}));
 // paper sizes in mm; the sheet is always laid out 794px wide and its height follows the paper's proportions
@@ -279,15 +294,24 @@ const PAPERS = {
 if(!PAPERS[S.paper]) S.paper="A4";
 const paper = ()=>PAPERS[S.paper];
 const sheetH = ()=>Math.round(794*paper().h/paper().w);
-let CAT = LS.get("mq_catalog", DEF_CATALOG);
+// items saved with ⭐ on this device only (not in the list above)
+const inCatalog = n => CATALOG.some(c=>c.name===String(n).trim());
+let EXTRA = LS.get("mq_catalog_extra", null);
+if(!EXTRA){   // first run: keep anything this device had saved before that the code list doesn't have
+  EXTRA = (LS.get("mq_catalog", []) || []).filter(c=>c && c.name && !inCatalog(c.name));
+  LS.set("mq_catalog_extra", EXTRA);
+}
+let CAT = [];
+function buildCat(){ EXTRA = EXTRA.filter(c=>c && c.name && !inCatalog(c.name)); CAT = CATALOG.map(c=>Object.assign({},c)).concat(EXTRA.map(c=>Object.assign({local:true},c))); }
+buildCat();
 let HIST = LS.get("mq_history", []);
 let Q = LS.get("mq_draft", null) || newQuote();
 // one-time rename: ไอศกรีมมหาชัย -> มหาชัยไอศกรีม in saved data
 if(!LS.get("mq_rename1", false)){
   const OLD="\u0e44\u0e2d\u0e28\u0e01\u0e23\u0e35\u0e21\u0e21\u0e2b\u0e32\u0e0a\u0e31\u0e22", NEW="มหาชัยไอศกรีม";
   const fix=o=>JSON.parse(JSON.stringify(o).split(OLD).join(NEW));
-  S=fix(S); CAT=fix(CAT); Q=fix(Q);
-  LS.set("mq_settings",S); LS.set("mq_catalog",CAT); LS.set("mq_draft",Q); LS.set("mq_rename1",true);
+  S=fix(S); EXTRA=fix(EXTRA); Q=fix(Q); buildCat();
+  LS.set("mq_settings",S); LS.set("mq_catalog_extra",EXTRA); LS.set("mq_draft",Q); LS.set("mq_rename1",true);
 }
 
 function today(){ const d=new Date(); return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"); }
@@ -463,10 +487,12 @@ function renderItems(){
       if(a==="up"){ [Q.items[i-1],Q.items[i]]=[Q.items[i],Q.items[i-1]]; }
       if(a==="star"){
         if(!it.name.trim()){ toast("ใส่ชื่อสินค้าก่อนนะครับ"); return; }
-        const ex=CAT.findIndex(c=>c.name===it.name.trim());
-        const rec={name:it.name.trim(), detail:it.detail, price:num(it.price)};
-        if(ex>=0) CAT[ex]=rec; else CAT.push(rec);
-        LS.set("mq_catalog",CAT); renderCatalog(); toast(ex>=0?"อัปเดตสินค้าประจำแล้ว":"บันทึกเป็นสินค้าประจำแล้ว"); return;
+        if(inCatalog(it.name)){ toast("รายการนี้อยู่ในสินค้าประจำหลักแล้ว"); return; }
+        const ex=EXTRA.findIndex(c=>c.name===it.name.trim());
+        const rec={name:it.name.trim(), detail:it.detail, price:String(it.price).trim()===""?"":num(it.price)};
+        if(ex>=0) EXTRA[ex]=rec; else EXTRA.push(rec);
+        LS.set("mq_catalog_extra",EXTRA); buildCat(); renderCatalog();
+        toast(ex>=0?"อัปเดตแล้ว (เฉพาะเครื่องนี้)":"บันทึกแล้ว (เฉพาะเครื่องนี้)"); return;
       }
       saveDraft(); renderItems(); renderSheet();
     });
@@ -476,16 +502,25 @@ function updateItemCard(card,it){
   card.querySelector("[data-amt]").textContent=fmt(itemAmt(it));
   card.classList.toggle("neg", itemAmt(it)<0 || String(it.price).trim().startsWith("-"));
 }
+const priceLabel = c => String(c.price==null?"":c.price).trim()==="" ? "ยังไม่ระบุราคา" : fmt(num(c.price))+" บาท";
 function renderCatalog(){
   $("catSel").innerHTML = `<option value="">＋ เพิ่มจากสินค้าประจำ…</option>` +
-    CAT.map((c,i)=>`<option value="${i}">${esc(c.name)} – ${fmt(num(c.price))} บ.</option>`).join("");
-  $("catList").innerHTML = CAT.length ? CAT.map((c,i)=>`
-    <div class="li"><div class="t"><div>${esc(c.name)}</div><div>${fmt(num(c.price))} บาท</div></div>
-    <button class="btn sm ghost danger" data-del="${i}">ลบ</button></div>`).join("") : `<p class="empty">ยังไม่มีสินค้าประจำ</p>`;
+    CAT.map((c,i)=>`<option value="${i}">${esc(c.name)} – ${priceLabel(c).replace(" บาท"," บ.")}${c.local?" (เครื่องนี้)":""}</option>`).join("");
+  const row=(c,i)=>`<div class="li"><div class="t"><div>${esc(c.name)}</div><div>${priceLabel(c)}</div></div>${c.local?`<button class="btn sm ghost danger" data-del="${i}">ลบ</button>`:""}</div>`;
+  const main=CAT.map((c,i)=>c.local?"":row(c,i)).join("");
+  const loc=CAT.map((c,i)=>c.local?row(c,i):"").join("");
+  $("catList").innerHTML = main +
+    (loc ? `<div class="hint" style="margin:10px 0 4px">เฉพาะเครื่องนี้ (บันทึกด้วย ⭐) · ถ้าอยากให้ทุกเครื่องเห็น ต้องเพิ่มลงในโค้ด</div>${loc}
+      <button class="btn sm" id="catCopy" style="margin-top:4px">📋 คัดลอกรายการเฉพาะเครื่องนี้</button>` : "");
   $("catList").querySelectorAll("[data-del]").forEach(b=>b.onclick=()=>{
-    if(!confirm("ลบ \""+CAT[+b.dataset.del].name+"\" ออกจากสินค้าประจำ?")) return;
-    CAT.splice(+b.dataset.del,1); LS.set("mq_catalog",CAT); renderCatalog();
+    const c=CAT[+b.dataset.del]; if(!c || !confirm("ลบ \""+c.name+"\" ออกจากสินค้าประจำของเครื่องนี้?")) return;
+    EXTRA=EXTRA.filter(x=>x.name!==c.name); LS.set("mq_catalog_extra",EXTRA); buildCat(); renderCatalog();
   });
+  const cp=$("catCopy"); if(cp) cp.onclick=async()=>{
+    const txt=EXTRA.map(c=>`${c.name} | ${priceLabel(c)}${c.detail?" | "+String(c.detail).replace(/\n/g," / "):""}`).join("\n");
+    try{ await navigator.clipboard.writeText(txt); toast("คัดลอกแล้ว ส่งต่อเพื่อเพิ่มลงโค้ดได้เลย"); }
+    catch(e){ prompt("คัดลอกข้อความนี้", txt); }
+  };
 }
 function renderHistory(){
   $("hist").innerHTML = HIST.length ? HIST.map((h,i)=>`
